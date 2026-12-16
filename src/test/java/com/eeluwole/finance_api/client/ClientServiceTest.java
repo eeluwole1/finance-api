@@ -146,4 +146,35 @@ class ClientServiceTest {
 
         verify(clientRepository, never()).deleteById(any());
     }
+
+    @Test
+    void getMyClient_returnsOwnedClient() {
+        Client mine = new Client();
+        mine.setId(7L);
+        mine.setFirstName("John");
+        mine.setLastName("Smith");
+        mine.setOwnerUserId(99L);
+        when(clientRepository.findFirstByOwnerUserIdOrderByIdAsc(99L)).thenReturn(java.util.Optional.of(mine));
+
+        ClientResponse result = clientService.getMyClient(currentUser);
+
+        assertThat(result.getId()).isEqualTo(7L);
+    }
+
+    @Test
+    void getMyClient_noProfile_throwsNotFound() {
+        when(clientRepository.findFirstByOwnerUserIdOrderByIdAsc(99L)).thenReturn(java.util.Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> clientService.getMyClient(currentUser))
+                .hasMessageContaining("No client profile");
+    }
+
+    @Test
+    void updateClientStatus_customer_isForbidden() {
+        currentUser.setRole(User.Role.USER);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> clientService.updateClientStatus(1L, Client.ClientStatus.INACTIVE, currentUser))
+                .isInstanceOf(com.eeluwole.finance_api.common.ForbiddenException.class);
+    }
 }

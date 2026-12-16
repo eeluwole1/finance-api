@@ -57,6 +57,7 @@ public class RewardService {
     }
 
     public RewardResponse createReward(CreateRewardRequest request, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Client client = clientAccessGuard.requireOwnedClient(request.getClientId(), currentUser);
 
         Reward reward = new Reward();
@@ -69,6 +70,7 @@ public class RewardService {
     }
 
     public RewardResponse updateRewardStatus(Long id, Reward.RewardStatus status, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Reward reward = rewardRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Reward not found with id: " + id));
         clientAccessGuard.assertOwnership(reward.getClient(), currentUser);
@@ -77,6 +79,7 @@ public class RewardService {
     }
 
     public void deleteReward(Long id, User currentUser) {
+        clientAccessGuard.requireCanDelete(currentUser);
         Reward reward = rewardRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Reward not found with id: " + id));
         clientAccessGuard.assertOwnership(reward.getClient(), currentUser);

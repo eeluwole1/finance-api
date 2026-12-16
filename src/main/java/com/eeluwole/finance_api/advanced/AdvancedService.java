@@ -68,6 +68,7 @@ public class AdvancedService {
     }
 
     public AdvancedResponse updateLoanStatus(Long id, Advanced.LoanStatus status, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Advanced loan = advancedRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Loan not found with id: " + id));
         clientAccessGuard.assertOwnership(loan.getClient(), currentUser);
@@ -76,6 +77,7 @@ public class AdvancedService {
     }
 
     public void deleteLoan(Long id, User currentUser) {
+        clientAccessGuard.requireCanDelete(currentUser);
         Advanced loan = advancedRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Loan not found with id: " + id));
         clientAccessGuard.assertOwnership(loan.getClient(), currentUser);

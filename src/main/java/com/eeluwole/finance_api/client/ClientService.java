@@ -28,6 +28,13 @@ public class ClientService {
                 .toList();
     }
 
+    // Get the client profile that belongs to the signed-in user
+    public ClientResponse getMyClient(User currentUser) {
+        return clientRepository.findFirstByOwnerUserIdOrderByIdAsc(currentUser.getId())
+                .map(this::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("No client profile is linked to this account yet."));
+    }
+
     // Get client by ID
     public ClientResponse getClientById(Long id, User currentUser) {
         Client client = clientRepository.findById(id)
@@ -75,6 +82,7 @@ public class ClientService {
 
     // Update client status
     public ClientResponse updateClientStatus(Long id, Client.ClientStatus status, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Client client = clientRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Client not found with id: " + id));
         clientAccessGuard.assertOwnership(client, currentUser);
@@ -84,6 +92,7 @@ public class ClientService {
 
     // Delete client
     public void deleteClient(Long id, User currentUser) {
+        clientAccessGuard.requireCanDelete(currentUser);
         Client client = clientRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Client not found with id: " + id));
         clientAccessGuard.assertOwnership(client, currentUser);

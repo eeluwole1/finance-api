@@ -60,13 +60,14 @@ public class ClaimController {
         return ResponseEntity.ok(claimService.createClaim(request, currentUser));
     }
 
-    // PATCH /api/v1/claims/{id}/status
+    // PATCH /api/v1/claims/{id}/status?status=APPROVED&note=...  (staff only)
     @PatchMapping("/{id}/status")
     public ResponseEntity<ClaimResponse> updateClaimStatus(
             @PathVariable Long id,
             @RequestParam Claim.ClaimStatus status,
+            @RequestParam(required = false) String note,
             @AuthenticationPrincipal User currentUser) {
-        return ResponseEntity.ok(claimService.updateClaimStatus(id, status, currentUser));
+        return ResponseEntity.ok(claimService.updateClaimStatus(id, status, note, currentUser));
     }
 
     // DELETE /api/v1/claims/{id}

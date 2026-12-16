@@ -51,6 +51,8 @@ public class BeneficiaryService {
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found with id: " + request.getPolicyId()));
         clientAccessGuard.assertOwnership(policy.getClient(), currentUser);
 
+        requireShareFits(policy.getId(), null, request.getPercentage());
+
         Beneficiary beneficiary = new Beneficiary();
         beneficiary.setPolicy(policy);
         beneficiary.setFirstName(request.getFirstName());
@@ -67,6 +69,9 @@ public class BeneficiaryService {
         Beneficiary beneficiary = beneficiaryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Beneficiary not found with id: " + id));
         clientAccessGuard.assertOwnership(beneficiary.getPolicy().getClient(), currentUser);
+        if (beneficiary.getStatus() == Beneficiary.BeneficiaryStatus.ACTIVE) {
+            requireShareFits(beneficiary.getPolicy().getId(), beneficiary.getId(), request.getPercentage());
+        }
 
         beneficiary.setFirstName(request.getFirstName());
         beneficiary.setLastName(request.getLastName());
@@ -82,15 +87,42 @@ public class BeneficiaryService {
         Beneficiary beneficiary = beneficiaryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Beneficiary not found with id: " + id));
         clientAccessGuard.assertOwnership(beneficiary.getPolicy().getClient(), currentUser);
+        if (status == Beneficiary.BeneficiaryStatus.ACTIVE
+                && beneficiary.getStatus() != Beneficiary.BeneficiaryStatus.ACTIVE) {
+            requireShareFits(beneficiary.getPolicy().getId(), beneficiary.getId(), beneficiary.getPercentage());
+        }
         beneficiary.setStatus(status);
         return toResponse(beneficiaryRepository.save(beneficiary));
     }
 
     public void deleteBeneficiary(Long id, User currentUser) {
+        clientAccessGuard.requireNotDemo(currentUser);
         Beneficiary beneficiary = beneficiaryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Beneficiary not found with id: " + id));
         clientAccessGuard.assertOwnership(beneficiary.getPolicy().getClient(), currentUser);
         beneficiaryRepository.deleteById(id);
+    }
+
+    /**
+     * The active beneficiaries on a policy can't share more than 100%.
+     * excludeId is the beneficiary being edited, so its old share isn't counted twice.
+     */
+    private void requireShareFits(Long policyId, Long excludeId, Double newShare) {
+        double others = beneficiaryRepository.findByPolicyId(policyId).stream()
+                .filter(b -> b.getStatus() == Beneficiary.BeneficiaryStatus.ACTIVE)
+                .filter(b -> excludeId == null || !excludeId.equals(b.getId()))
+                .mapToDouble(b -> b.getPercentage() == null ? 0 : b.getPercentage())
+                .sum();
+        double share = newShare == null ? 0 : newShare;
+        if (others + share > 100.0 + 1e-9) {
+            throw new IllegalArgumentException(String.format(
+                    "This makes the total %s%%. Shares can't add up to more than 100%%, so lower another share first.",
+                    trim(others + share)));
+        }
+    }
+
+    private static String trim(double value) {
+        return value == Math.rint(value) ? String.valueOf((long) value) : String.format("%.2f", value);
     }
 
     private BeneficiaryResponse toResponse(Beneficiary beneficiary) {

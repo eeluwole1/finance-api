@@ -185,4 +185,71 @@ class BeneficiaryServiceTest {
 
         verify(beneficiaryRepository, never()).deleteById(any());
     }
+
+    @Test
+    void createBeneficiary_totalOver100_throwsException() {
+        Beneficiary existing = new Beneficiary();
+        existing.setId(2L);
+        existing.setPolicy(policy);
+        existing.setPercentage(70.0);
+        existing.setStatus(Beneficiary.BeneficiaryStatus.ACTIVE);
+        when(policyRepository.findById(1L)).thenReturn(Optional.of(policy));
+        when(beneficiaryRepository.findByPolicyId(1L)).thenReturn(List.of(existing));
+        request.setPercentage(50.0);
+
+        assertThatThrownBy(() -> beneficiaryService.createBeneficiary(request, currentUser))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("total 120%");
+        verify(beneficiaryRepository, never()).save(any());
+    }
+
+    @Test
+    void createBeneficiary_inactiveSharesDontCount() {
+        Beneficiary inactive = new Beneficiary();
+        inactive.setId(2L);
+        inactive.setPolicy(policy);
+        inactive.setPercentage(80.0);
+        inactive.setStatus(Beneficiary.BeneficiaryStatus.INACTIVE);
+        when(policyRepository.findById(1L)).thenReturn(Optional.of(policy));
+        when(beneficiaryRepository.findByPolicyId(1L)).thenReturn(List.of(inactive));
+        when(beneficiaryRepository.save(any(Beneficiary.class))).thenReturn(beneficiary);
+
+        beneficiaryService.createBeneficiary(request, currentUser);
+
+        verify(beneficiaryRepository).save(any(Beneficiary.class));
+    }
+
+    @Test
+    void updateBeneficiary_ownShareIsNotCountedTwice() {
+        Beneficiary other = new Beneficiary();
+        other.setId(2L);
+        other.setPolicy(policy);
+        other.setPercentage(30.0);
+        other.setStatus(Beneficiary.BeneficiaryStatus.ACTIVE);
+        beneficiary.setPercentage(70.0);
+        when(beneficiaryRepository.findById(1L)).thenReturn(Optional.of(beneficiary));
+        when(beneficiaryRepository.findByPolicyId(1L)).thenReturn(List.of(beneficiary, other));
+        when(beneficiaryRepository.save(any(Beneficiary.class))).thenReturn(beneficiary);
+        request.setPercentage(70.0);
+
+        beneficiaryService.updateBeneficiary(1L, request, currentUser);
+
+        verify(beneficiaryRepository).save(any(Beneficiary.class));
+    }
+
+    @Test
+    void reactivatingBeneficiary_overTotal_throwsException() {
+        Beneficiary other = new Beneficiary();
+        other.setId(2L);
+        other.setPolicy(policy);
+        other.setPercentage(100.0);
+        other.setStatus(Beneficiary.BeneficiaryStatus.ACTIVE);
+        beneficiary.setStatus(Beneficiary.BeneficiaryStatus.INACTIVE);
+        beneficiary.setPercentage(10.0);
+        when(beneficiaryRepository.findById(1L)).thenReturn(Optional.of(beneficiary));
+        when(beneficiaryRepository.findByPolicyId(1L)).thenReturn(List.of(beneficiary, other));
+
+        assertThatThrownBy(() -> beneficiaryService.updateBeneficiaryStatus(1L, Beneficiary.BeneficiaryStatus.ACTIVE, currentUser))
+                .hasMessageContaining("total 110%");
+    }
 }

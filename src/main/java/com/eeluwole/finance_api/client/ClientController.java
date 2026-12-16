@@ -25,6 +25,12 @@ public class ClientController {
         return ResponseEntity.ok(clientService.getAllClients(currentUser));
     }
 
+    // GET /api/v1/clients/me — the signed-in user's own client profile
+    @GetMapping("/me")
+    public ResponseEntity<ClientResponse> getMyClient(@AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(clientService.getMyClient(currentUser));
+    }
+
     // GET /api/v1/clients/{id}
     @GetMapping("/{id}")
     public ResponseEntity<ClientResponse> getClientById(@PathVariable Long id,

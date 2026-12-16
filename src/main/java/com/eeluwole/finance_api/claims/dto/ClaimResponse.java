@@ -3,6 +3,7 @@ package com.eeluwole.finance_api.claims.dto;
 import com.eeluwole.finance_api.claims.Claim;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class ClaimResponse {
 
@@ -16,6 +17,11 @@ public class ClaimResponse {
     private String description;
     private Claim.ClaimStatus status;
     private LocalDateTime createdAt;
+    private String decidedByName;
+    private LocalDateTime decidedAt;
+    private String decisionNote;
+    private List<Claim.ClaimStatus> nextStatuses = List.of();
+    private List<ClaimEventResponse> history = List.of();
 
     public Long getId() {
         return id;
@@ -95,5 +101,45 @@ public class ClaimResponse {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getDecidedByName() {
+        return decidedByName;
+    }
+
+    public void setDecidedByName(String decidedByName) {
+        this.decidedByName = decidedByName;
+    }
+
+    public LocalDateTime getDecidedAt() {
+        return decidedAt;
+    }
+
+    public void setDecidedAt(LocalDateTime decidedAt) {
+        this.decidedAt = decidedAt;
+    }
+
+    public String getDecisionNote() {
+        return decisionNote;
+    }
+
+    public void setDecisionNote(String decisionNote) {
+        this.decisionNote = decisionNote;
+    }
+
+    public List<Claim.ClaimStatus> getNextStatuses() {
+        return nextStatuses;
+    }
+
+    public void setNextStatuses(List<Claim.ClaimStatus> nextStatuses) {
+        this.nextStatuses = nextStatuses;
+    }
+
+    public List<ClaimEventResponse> getHistory() {
+        return history;
+    }
+
+    public void setHistory(List<ClaimEventResponse> history) {
+        this.history = history;
     }
 }

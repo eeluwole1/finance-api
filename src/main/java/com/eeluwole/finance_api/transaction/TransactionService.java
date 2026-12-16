@@ -77,6 +77,7 @@ public class TransactionService {
     }
 
     public TransactionResponse updateTransactionStatus(Long id, Transaction.TransactionStatus status, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Transaction transaction = transactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found with id: " + id));
         clientAccessGuard.assertOwnership(transaction.getClient(), currentUser);
@@ -85,6 +86,7 @@ public class TransactionService {
     }
 
     public void deleteTransaction(Long id, User currentUser) {
+        clientAccessGuard.requireCanDelete(currentUser);
         Transaction transaction = transactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found with id: " + id));
         clientAccessGuard.assertOwnership(transaction.getClient(), currentUser);

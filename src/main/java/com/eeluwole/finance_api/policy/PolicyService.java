@@ -59,6 +59,7 @@ public class PolicyService {
 
     // Create policy
     public PolicyResponse createPolicy(CreatePolicyRequest request, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Client client = clientAccessGuard.requireOwnedClient(request.getClientId(), currentUser);
 
         if (policyRepository.existsByPolicyNumber(request.getPolicyNumber())) {
@@ -79,6 +80,7 @@ public class PolicyService {
 
     // Update policy
     public PolicyResponse updatePolicy(Long id, CreatePolicyRequest request, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Policy policy = policyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found with id: " + id));
         clientAccessGuard.assertOwnership(policy.getClient(), currentUser);
@@ -95,6 +97,7 @@ public class PolicyService {
 
     // Update policy status
     public PolicyResponse updatePolicyStatus(Long id, Policy.PolicyStatus status, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Policy policy = policyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found with id: " + id));
         clientAccessGuard.assertOwnership(policy.getClient(), currentUser);
@@ -104,6 +107,7 @@ public class PolicyService {
 
     // Delete policy
     public void deletePolicy(Long id, User currentUser) {
+        clientAccessGuard.requireCanDelete(currentUser);
         Policy policy = policyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Policy not found with id: " + id));
         clientAccessGuard.assertOwnership(policy.getClient(), currentUser);

@@ -16,11 +16,11 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @OpenAPIDefinition(
         info = @Info(
-                title = "Priscilla Trust Insurance API",
-                description = "Backend REST API simulating an insurance and wealth-management platform — "
-                        + "accounts, policies, claims, payments, loans, and rewards, all scoped to the client "
-                        + "who owns them. Register or log in via the Auth endpoints below, then click "
-                        + "Authorize with the returned token to try the rest of the API.",
+                title = "Priscy Trust Insurance API",
+                description = "Backend REST API for Priscy Trust, a fictional insurance and wealth-management "
+                        + "company: accounts, policies, claims, payments, loans, and rewards, all scoped to the "
+                        + "client who owns them. Sign in with POST /auth/demo/customer or /auth/demo/staff (or "
+                        + "register and log in), then click Authorize with the returned token.",
                 version = "v1"
         ),
         security = @SecurityRequirement(name = "bearerAuth")

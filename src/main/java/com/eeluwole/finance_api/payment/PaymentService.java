@@ -74,6 +74,7 @@ public class PaymentService {
     }
 
     public PaymentResponse updatePaymentStatus(Long id, Payment.PaymentStatus status, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));
         clientAccessGuard.assertOwnership(payment.getClient(), currentUser);
@@ -82,6 +83,7 @@ public class PaymentService {
     }
 
     public void deletePayment(Long id, User currentUser) {
+        clientAccessGuard.requireCanDelete(currentUser);
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found with id: " + id));
         clientAccessGuard.assertOwnership(payment.getClient(), currentUser);

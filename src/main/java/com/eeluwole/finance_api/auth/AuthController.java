@@ -13,9 +13,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final DemoLoginService demoLoginService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, DemoLoginService demoLoginService) {
         this.authService = authService;
+        this.demoLoginService = demoLoginService;
     }
 
     // POST /api/v1/auth/register
@@ -30,5 +32,12 @@ public class AuthController {
     @SecurityRequirements
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    // POST /api/v1/auth/demo/customer or /api/v1/auth/demo/staff
+    @PostMapping("/demo/{who}")
+    @SecurityRequirements
+    public ResponseEntity<AuthResponse> demoLogin(@PathVariable String who) {
+        return ResponseEntity.ok(demoLoginService.login(who));
     }
 }

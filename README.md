@@ -1,6 +1,6 @@
 # Finance API
 
-> A backend REST API simulating the core systems of **Priscilla Trust Insurance**, a fictional insurance and wealth-management company — accounts, policies, claims, payments, and rewards, all scoped to the client who owns them.
+> A backend REST API simulating the core systems of **Priscy Trust Insurance**, a fictional insurance and wealth-management company - accounts, policies, claims, payments, and rewards, all scoped to the client who owns them.
 
 ---
 
@@ -33,30 +33,34 @@
 
 ## Overview
 
-`finance-api` is a Spring Boot REST API that simulates the core backend systems of **Priscilla Trust Insurance**, a fictional insurance and wealth management company. It handles:
+`finance-api` is a Spring Boot REST API that simulates the core backend systems of **Priscy Trust Insurance**, a fictional insurance and wealth management company. It handles:
 
-- **Authentication** — Secure JWT-based register and login
-- **Clients** — Register and manage policyholders
-- **Accounts** — Savings, chequing, and investment accounts with deposit/withdraw
-- **Policies** — Life, health, auto, and home insurance policies
-- **Beneficiaries** — Policy beneficiaries who receive payouts
-- **Payments** — Premium payments with full status tracking
-- **Claims** — Insurance claim submissions with adjudication workflow
-- **Policy Loans** — Borrowing against life insurance cash value
-- **Transactions** — Deposits, withdrawals, and transfers between clients
-- **Rewards** — Loyalty points for on-time payments and healthy behaviour
+- **Authentication** - Secure JWT-based register and login
+- **Clients** - Register and manage policyholders
+- **Accounts** - Savings, chequing, and investment accounts with deposit/withdraw
+- **Policies** - Life, health, auto, and home insurance policies
+- **Beneficiaries** - Policy beneficiaries who receive payouts
+- **Payments** - Premium payments with full status tracking
+- **Claims** - Insurance claim submissions with adjudication workflow
+- **Policy Loans** - Borrowing against life insurance cash value
+- **Transactions** - Deposits, withdrawals, and transfers between clients
+- **Rewards** - Loyalty points for on-time payments and healthy behaviour
 
-**73 endpoints** across 10 modules, secured with JWT authentication.
+**75 endpoints** across 10 modules, secured with JWT authentication, with staff-only decisions and a one-click demo.
+
+**Live site:** the React front end lives in a separate repo and is planned for `priscytrust.com`.
 
 ---
 
 ## User Story
 
-> **As a Priscilla Trust Insurance policyholder, I want to securely manage my own accounts, insurance policies, payments, and claims online — and be confident that no one else can see or touch my financial data — so that I can handle my finances and coverage without needing to call an agent for every request.**
+> **As a Priscy Trust Insurance policyholder, I want to securely manage my own accounts, insurance policies, payments, and claims online - and be confident that no one else can see or touch my financial data - so that I can handle my finances and coverage without needing to call an agent for every request.**
 
-**The 30-second interview version:** This is a backend API for an insurance/wealth-management platform. A client registers, gets a JWT, and from there owns everything hanging off their profile — savings/chequing/investment accounts, life/health/auto/home insurance policies, the beneficiaries on those policies, premium payments, claims, policy loans, and reward points.
+**The 30-second interview version:** This is a backend API for an insurance/wealth-management platform. A client registers, gets a JWT, and from there owns everything hanging off their profile - savings/chequing/investment accounts, life/health/auto/home insurance policies, the beneficiaries on those policies, premium payments, claims, policy loans, and reward points.
 
-The part worth highlighting: I found and fixed a broken-access-control bug where any logged-in user could read or edit *any* client's data, not just their own — the `User` who authenticates had no relationship at all to the `Client` records the API actually protects. I added an ownership layer (`Client.ownerUserId` + a shared `ClientAccessGuard`) so a regular `USER` can only touch their own client and everything under it, while an `ADMIN` role can see everything — matching how a real back-office employee would need broader access than a self-service customer. A non-owned record and a missing record both return an identical `404`, so a caller can't even probe which client IDs exist. That fix, plus the 108 unit tests that back it up, is the part of this project I'd want to walk through in an interview.
+The part worth highlighting: I found and fixed a broken-access-control bug where any logged-in user could read or edit *any* client's data, not just their own - the `User` who authenticates had no relationship at all to the `Client` records the API actually protects. I added an ownership layer (`Client.ownerUserId` + a shared `ClientAccessGuard`) so a regular `USER` can only touch their own client and everything under it, while an `ADMIN` role can see everything - matching how a real back-office employee would need broader access than a self-service customer. A non-owned record and a missing record both return an identical `404`, so a caller can't even probe which client IDs exist. That fix, plus the tests that back it up, is the part of this project I'd want to walk through in an interview.
+
+The second round of work turned it into something a front end can safely sit on: customers can no longer approve their own claims or change their own policy status (status changes and decisions are staff-only and return `403`), claims follow a real workflow with who-decided-when and a full history, beneficiary shares can't pass 100%, and two seeded demo accounts let anyone try the customer and staff sides in one click without being able to delete anything.
 
 ---
 
@@ -91,6 +95,7 @@ src/
 │   │   ├── SecurityConfig.java
 │   │   ├── AuthService.java
 │   │   ├── AuthController.java
+│   │   ├── DemoLoginService.java
 │   │   └── dto/
 │   ├── client/
 │   │   ├── Client.java
@@ -102,7 +107,7 @@ src/
 │   ├── policy/
 │   ├── beneficiary/
 │   ├── payment/
-│   ├── claims/
+│   ├── claims/        (Claim, ClaimEvent history, workflow rules)
 │   ├── advanced/
 │   ├── transaction/
 │   ├── rewards/
@@ -110,7 +115,8 @@ src/
 └── test/java/com/eeluwole/finance_api/
     ├── account/   (AccountTest, AccountServiceTest)
     ├── advanced/  (AdvancedTest, AdvancedServiceTest)
-    ├── auth/      (UserTest, AuthServiceTest)
+    ├── DemoFlowIntegrationTest  (end-to-end demo journey on H2)
+    ├── auth/      (UserTest, AuthServiceTest, DemoLoginServiceTest)
     ├── beneficiary/ (BeneficiaryTest, BeneficiaryServiceTest)
     ├── claims/    (ClaimTest, ClaimServiceTest)
     ├── client/    (ClientTest, ClientServiceTest)
@@ -143,6 +149,9 @@ DB_USERNAME=your_db_username
 DB_PASSWORD=your_db_password
 JWT_SECRET=replace-with-a-random-base64-secret-at-least-32-bytes
 JWT_EXPIRATION=86400000
+# Optional
+DEMO_ENABLED=true
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
 ```
 
 > **Never commit your `.env` file.** It is listed in `.gitignore`.
@@ -160,20 +169,20 @@ mvn spring-boot:run
 
 The server starts at `http://localhost:8080`.  
 Hibernate will auto-create all tables on first run (`ddl-auto=update`).  
-Seed data (3 clients, 4 policies) is inserted automatically via `data.sql`.
+Seed data (2 demo accounts, 3 clients, 4 policies, 2 beneficiaries and a claim) is inserted automatically via `data.sql`.
 
 ### 5. Open Swagger UI
 ```
 http://localhost:8080/swagger-ui/index.html
 ```
 
-All 10 controllers and 73 endpoints are listed and testable from the browser. Log in via `POST /api/v1/auth/login` (or use the seeded [demo admin](#seed-data)), copy the returned token, click **Authorize** at the top of the page, and paste it in — every "Try it out" call will carry it from then on.
+All 10 controllers and 75 endpoints are listed and testable from the browser. Call `POST /api/v1/auth/demo/customer` or `POST /api/v1/auth/demo/staff` (see [Seed Data](#seed-data)), copy the returned token, click **Authorize** at the top of the page, and paste it in. Every "Try it out" call will carry it from then on.
 
 ---
 
 ## Testing
 
-The project has **108 unit tests** across all 10 modules — zero integration tests required, no database connection needed to run the test suite.
+The project has **128 tests**: unit tests across all 10 modules plus one end-to-end test of the demo journey. The suite runs on an in-memory H2 database, so no real database connection is needed.
 
 ### Run all tests
 ```bash
@@ -186,19 +195,20 @@ mvn test
 |-------------|-------------|---------------|------------|
 | account     | AccountTest | AccountServiceTest | 19 |
 | advanced    | AdvancedTest | AdvancedServiceTest | 10 |
-| auth        | UserTest | AuthServiceTest | 5 |
-| beneficiary | BeneficiaryTest | BeneficiaryServiceTest | 10 |
-| claims      | ClaimTest | ClaimServiceTest | 10 |
-| client      | ClientTest | ClientServiceTest | 10 |
+| auth        | UserTest | AuthServiceTest, DemoLoginServiceTest | 9 |
+| beneficiary | BeneficiaryTest | BeneficiaryServiceTest | 14 |
+| claims      | ClaimTest | ClaimServiceTest | 18 |
+| client      | ClientTest | ClientServiceTest | 13 |
 | payment     | PaymentTest | PaymentServiceTest | 10 |
 | policy      | PolicyTest | PolicyServiceTest | 11 |
 | rewards     | RewardTest | RewardServiceTest | 11 |
 | transaction | TransactionTest | TransactionServiceTest | 11 |
-| **Total**   | | | **108** |
+| app         | | FinanceApiApplicationTests, DemoFlowIntegrationTest | 2 |
+| **Total**   | | | **128** |
 
 ### Test patterns used
 
-**Entity tests** — verify `equals()` and `hashCode()` correctness using EqualsVerifier:
+**Entity tests** - verify `equals()` and `hashCode()` correctness using EqualsVerifier:
 ```java
 @Test
 void equalsVerifier() throws Exception {
@@ -206,7 +216,7 @@ void equalsVerifier() throws Exception {
 }
 ```
 
-**Service tests** — full Mockito unit tests using `@Mock` repositories and `@InjectMocks` service:
+**Service tests** - full Mockito unit tests using `@Mock` repositories and `@InjectMocks` service:
 ```java
 @ExtendWith(MockitoExtension.class)
 class ClientServiceTest {
@@ -227,7 +237,7 @@ class ClientServiceTest {
 
 ## Branch Workflow
 
-`dev` is where new work gets built and verified (`mvn test`, plus a manual boot against the local database) before anything ships. `main` is the stable branch — once a change on `dev` looks right, it's fast-forward merged into `main`. When this project is deployed to Azure, deployment will be wired to trigger off pushes to `main` only, the same way the sibling `LedgerApp`/`LedgerClient` projects work, so `dev` can be pushed and iterated on freely without touching anything live.
+`dev` is where new work gets built and verified (`mvn test`, plus a manual boot against the local database) before anything ships. `main` is the stable branch - once a change on `dev` looks right, it's fast-forward merged into `main`. When this project is deployed to Azure, deployment will be wired to trigger off pushes to `main` only, the same way the sibling `LedgerApp`/`LedgerClient` projects work, so `dev` can be pushed and iterated on freely without touching anything live.
 
 ```bash
 git checkout dev
@@ -242,7 +252,7 @@ git checkout dev
 
 ## How the Modules Connect
 
-Every module in this API is connected through the **Client**. A client is the central entity — everything else belongs to or originates from a client.
+Every module in this API is connected through the **Client**. A client is the central entity - everything else belongs to or originates from a client.
 
 ```
 AUTH (User registers or logs in → receives JWT token)
@@ -252,10 +262,10 @@ CLIENT (John Smith is registered as a policyholder)
   ├── ACCOUNT (John opens a savings/investment account)
   │     └── TRANSACTION (deposits, withdrawals, transfers)
   │
-  ├── POLICY (John gets a Life Insurance policy — $500,000 coverage)
-  │     ├── BENEFICIARY (Jane Smith — receives 100% payout on death)
+  ├── POLICY (John gets a Life Insurance policy - $500,000 coverage)
+  │     ├── BENEFICIARY (Jane Smith - receives 100% payout on death)
   │     ├── PAYMENT (monthly $120 premium)
-  │     ├── CLAIM (hospital bill — submitted, reviewed, approved)
+  │     ├── CLAIM (hospital bill - submitted, reviewed, approved)
   │     └── POLICY LOAN (John borrows $5,000 against policy cash value)
   │
   └── REWARDS (John earns loyalty points for on-time payments)
@@ -269,15 +279,27 @@ CLIENT (John Smith is registered as a policyholder)
 
 1. `POST /api/v1/auth/register` or `POST /api/v1/auth/login` validates credentials (password hashed via `PasswordHasher`-equivalent `PasswordEncoder`, never stored or compared as plain text) and returns a signed JWT.
 2. Every other request sends that token as `Authorization: Bearer <token>`. `JwtAuthFilter` validates it and loads the corresponding `User` as the Spring Security principal.
-3. In **Swagger UI**, click the **Authorize** button (top right), paste the token returned from `/auth/login`, and every subsequent "Try it out" call carries it automatically — no manual header editing needed.
+3. In **Swagger UI**, click the **Authorize** button (top right), paste the token returned from `/auth/login`, and every subsequent "Try it out" call carries it automatically - no manual header editing needed.
 
 **How ownership is enforced (not just authentication):**
 
-Being logged in only proves *who* you are — it doesn't by itself stop you from reading or editing *someone else's* data. Every domain in this API (accounts, policies, claims, payments, loans, transactions, rewards) ultimately belongs to a `Client`, and every `Client` has an `ownerUserId` pointing back to the `User` who created it:
+Being logged in only proves *who* you are - it doesn't by itself stop you from reading or editing *someone else's* data. Every domain in this API (accounts, policies, claims, payments, loans, transactions, rewards) ultimately belongs to a `Client`, and every `Client` has an `ownerUserId` pointing back to the `User` who created it:
 
 - A `USER` can only read or modify their own client and everything hanging off it. A shared `ClientAccessGuard` component performs this check everywhere, so it isn't duplicated (or accidentally skipped) per controller.
-- An `ADMIN` bypasses ownership and can see every client — modeling how a back-office employee would need broader access than a self-service customer. The seeded demo account (see [Seed Data](#seed-data)) is an `ADMIN`.
-- A client that exists but isn't yours, and a client that doesn't exist at all, both return an identical `404` — so a caller can't even probe which client IDs are real.
+- An `ADMIN` bypasses ownership and can see every client, modeling how a back-office employee (an adjuster) needs broader access than a self-service customer.
+- A client that exists but isn't yours, and a client that doesn't exist at all, both return an identical `404` - so a caller can't even probe which client IDs are real.
+
+**What only staff (`ADMIN`) can do:**
+
+Customers manage their own data, but they can't make decisions about it. These return `403` for a `USER`:
+
+- Changing the status of a client, account, policy, payment, claim, loan, transaction or reward
+- Creating or editing a policy, and awarding reward points
+- Deleting clients, accounts, policies, payments, claims, loans, transactions and rewards
+
+Customers can still open accounts, deposit and withdraw, record payments, file claims and manage their beneficiaries.
+
+**Demo accounts can't delete:** users with `demo = true` get `403` on every delete (beneficiaries included), so the shared demo data stays intact.
 
 **Request validation:**
 
@@ -307,8 +329,9 @@ Base URL: `http://localhost:8080/api/v1`
 
 | Method | Endpoint         | Description                             |
 |--------|------------------|-----------------------------------------|
-| POST   | `/auth/register` | Register a new user — returns JWT       |
-| POST   | `/auth/login`    | Login with email/password — returns JWT |
+| POST   | `/auth/register` | Register a new user - returns JWT       |
+| POST   | `/auth/login`    | Login with email/password - returns JWT |
+| POST   | `/auth/demo/{who}` | One-click demo sign-in, `who` is `customer` or `staff` (needs `DEMO_ENABLED=true`) |
 
 **Example register:**
 ```json
@@ -338,11 +361,12 @@ POST /api/v1/auth/register
 
 ### Client
 
-> The core entity. Every policy, payment, claim, and account belongs to a client. Represents a policyholder. `GET` endpoints here (and everywhere else in the API) are scoped to the caller's own client unless they're an `ADMIN` — see [Authentication & Authorization](#authentication--authorization).
+> The core entity. Every policy, payment, claim, and account belongs to a client. Represents a policyholder. `GET` endpoints here (and everywhere else in the API) are scoped to the caller's own client unless they're an `ADMIN` - see [Authentication & Authorization](#authentication--authorization).
 
 | Method | Endpoint                       | Description               |
 |--------|--------------------------------|---------------------------|
 | GET    | `/clients`                     | Get all clients           |
+| GET    | `/clients/me`                  | Get the signed-in user's own client profile |
 | GET    | `/clients/{id}`                | Get a single client by ID |
 | GET    | `/clients/status/{status}`     | Get clients by status     |
 | POST   | `/clients`                     | Register a new client     |
@@ -378,7 +402,7 @@ POST /api/v1/auth/register
 
 ### Policy
 
-> An insurance contract between Priscilla Trust Insurance and a client. A client can hold multiple policies. The policy defines coverage type, premium amount, and term dates.
+> An insurance contract between Priscy Trust Insurance and a client. A client can hold multiple policies. The policy defines coverage type, premium amount, and term dates.
 
 | Method | Endpoint                            | Description              |
 |--------|-------------------------------------|--------------------------|
@@ -427,6 +451,8 @@ POST /api/v1/beneficiaries
 
 **Beneficiary statuses:** `ACTIVE` · `INACTIVE`
 
+**Rule:** the active beneficiaries on a policy can't add up to more than 100%. Adding, editing or reactivating one that would pass 100% returns `400` with a message such as "This makes the total 120%."
+
 ---
 
 ### Payment
@@ -462,18 +488,32 @@ POST /api/v1/beneficiaries
 | GET    | `/claims/policy/{policyId}`       | Get all claims on a policy     |
 | GET    | `/claims/status/{status}`         | Filter claims by status        |
 | POST   | `/claims`                         | Submit a new claim             |
-| PATCH  | `/claims/{id}/status?status=`     | Advance claim through workflow |
+| PATCH  | `/claims/{id}/status?status=&note=` | Advance claim through workflow (staff only) |
 | DELETE | `/claims/{id}`                    | Delete a claim                 |
 
 **Claim types:** `MEDICAL` · `AUTO` · `HOME` · `LIFE`
 
 **Claim statuses:** `SUBMITTED` · `UNDER_REVIEW` · `APPROVED` · `REJECTED` · `PAID`
 
+**Workflow:**
+
+```
+SUBMITTED ──> UNDER_REVIEW ──> APPROVED ──> PAID
+    │               │
+    └──> REJECTED <─┘          (REJECTED and PAID are final)
+```
+
+- Any other move returns `400`, for example "A submitted claim can't be moved to approved."
+- A rejection needs a `note` with the reason. Approvals can have one too.
+- Approving or rejecting records `decidedByName`, `decidedAt` and `decisionNote` on the claim.
+- Every step (including the original submission) is stored as a `ClaimEvent`. `GET /claims/{id}` returns them as `history`, and every claim response includes `nextStatuses` so a front end knows which buttons to show.
+- A claim can only be filed on one of the client's own, active policies.
+
 ---
 
 ### Policy Loans
 
-> A loan a client can take against the accumulated cash value of their life insurance policy. No credit check required — the policy itself is the collateral.
+> A loan a client can take against the accumulated cash value of their life insurance policy. No credit check required - the policy itself is the collateral.
 
 | Method | Endpoint                        | Description          |
 |--------|---------------------------------|----------------------|
@@ -491,7 +531,7 @@ POST /api/v1/beneficiaries
 
 ### Transaction
 
-> Financial movements linked to a client — deposits, withdrawals, and transfers. Transfer transactions can reference a destination client for inter-client transfers.
+> Financial movements linked to a client - deposits, withdrawals, and transfers. Transfer transactions can reference a destination client for inter-client transfers.
 
 | Method | Endpoint                              | Description                    |
 |--------|---------------------------------------|--------------------------------|
@@ -584,12 +624,15 @@ Client
 6. PATCH /api/v1/clients/1/status     → status=ACTIVE (restored)
 ```
 
-### Flow 3: Client Files a Health Claim
+### Flow 3: Client Files a Claim, Staff Decide
 ```
-1. POST /api/v1/claims                → John submits hospital bill ($3,000)
-2. PATCH /api/v1/claims/1/status      → status=UNDER_REVIEW
-3. PATCH /api/v1/claims/1/status      → status=APPROVED
-4. PATCH /api/v1/claims/1/status      → status=PAID
+1. POST /api/v1/auth/demo/customer    → Sign in as John (customer)
+2. POST /api/v1/claims                → John submits a home claim ($3,200)
+3. POST /api/v1/auth/demo/staff       → Sign in as Morgan Lee (adjuster)
+4. PATCH /api/v1/claims/1/status      → status=UNDER_REVIEW
+5. PATCH /api/v1/claims/1/status      → status=APPROVED&note=Invoice verified
+6. PATCH /api/v1/claims/1/status      → status=PAID
+7. GET  /api/v1/claims/1 (as John)    → Sees the decision, note and full history
 ```
 
 ### Flow 4: Client Takes a Policy Loan
@@ -613,13 +656,16 @@ Client
 
 ## Seed Data
 
-The API auto-inserts sample data on every startup via `data.sql` (idempotent — safe to restart without duplicating rows).
+The API auto-inserts sample data on every startup via `data.sql` (idempotent - safe to restart without duplicating rows).
 
-**Demo admin login** — use this to actually see the seeded clients below; without an `ADMIN` login they're invisible to any other account, since they have no owner:
+**Demo accounts** - signed in with one click, no password (password login is impossible for them), and they can't delete anything:
 
-| Email                       | Password      | Role  |
-|------------------------------|---------------|-------|
-| `admin@priscillatrust.com`   | `Admin@12345` | ADMIN |
+| Sign in with                    | Name       | Role            | Sees |
+|---------------------------------|------------|-----------------|------|
+| `POST /api/v1/auth/demo/customer` | John Smith | USER (customer) | John's own client, policies, beneficiaries and claims |
+| `POST /api/v1/auth/demo/staff`    | Morgan Lee | ADMIN (adjuster) | Every client, and the claims queue |
+
+Real staff (`ADMIN`) accounts are never seeded. Create one by registering and then setting `role = 'ADMIN'` in the database.
 
 | Client        | Email             | Status |
 |---------------|-------------------|--------|
@@ -634,6 +680,22 @@ The API auto-inserts sample data on every startup via `data.sql` (idempotent —
 | POL-003 | AUTO   | Michael | $50,000   | $210/mo | EXPIRED |
 | POL-004 | HOME   | John    | $750,000  | $175/mo | ACTIVE  |
 
+John's life policy (POL-001) has two beneficiaries, Jane Smith 70% and Ava Smith 30%, and his home policy (POL-004) has one `SUBMITTED` claim waiting in the staff queue.
+
+---
+
+## Deployment
+
+The API runs on Azure App Service (`priscillatrust-api`), deployed from `main` by the GitHub Actions workflow. App settings:
+
+| Setting | Value |
+|---------|-------|
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection |
+| `JWT_SECRET`, `JWT_EXPIRATION` | Token signing |
+| `ALLOWED_ORIGINS` | Front-end origins, comma-separated, e.g. `https://priscytrust.com,https://www.priscytrust.com` |
+| `DEMO_ENABLED` | `true` to allow the one-click demo sign-in |
+
 ---
 
 ## Author
@@ -643,4 +705,4 @@ A personal project built to practice backend architecture, JWT authentication, a
 
 ---
 
-*Priscilla Trust Insurance — a fictional insurance, wealth management, and financial services platform, built for learning and portfolio purposes.*
+*Priscy Trust Insurance - a fictional insurance, wealth management, and financial services platform, built for learning and portfolio purposes.*

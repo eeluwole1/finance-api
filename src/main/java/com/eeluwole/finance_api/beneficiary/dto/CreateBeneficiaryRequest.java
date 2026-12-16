@@ -28,7 +28,7 @@ public class CreateBeneficiaryRequest {
     private String relationship;
 
     @NotNull
-    @DecimalMin("0.0")
+    @DecimalMin(value = "0.0", inclusive = false)
     @DecimalMax("100.0")
     private Double percentage;
 

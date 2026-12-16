@@ -6,6 +6,8 @@ import com.eeluwole.finance_api.claims.dto.CreateClaimRequest;
 import com.eeluwole.finance_api.client.Client;
 import com.eeluwole.finance_api.client.ClientAccessGuard;
 import com.eeluwole.finance_api.client.ClientRepository;
+import com.eeluwole.finance_api.common.ForbiddenException;
+import com.eeluwole.finance_api.common.ResourceNotFoundException;
 import com.eeluwole.finance_api.policy.Policy;
 import com.eeluwole.finance_api.policy.PolicyRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,6 +38,9 @@ class ClaimServiceTest {
 
     @Mock
     private PolicyRepository policyRepository;
+
+    @Mock
+    private ClaimEventRepository claimEventRepository;
 
     private ClaimService claimService;
 
@@ -85,8 +91,11 @@ class ClaimServiceTest {
         currentUser = new User();
         currentUser.setId(99L);
         currentUser.setRole(User.Role.ADMIN);
+        currentUser.setFirstName("Morgan");
+        currentUser.setLastName("Lee");
 
-        claimService = new ClaimService(claimRepository, policyRepository, new ClientAccessGuard(clientRepository));
+        claimService = new ClaimService(claimRepository, policyRepository, claimEventRepository,
+                new ClientAccessGuard(clientRepository));
     }
 
     @Test
@@ -128,6 +137,32 @@ class ClaimServiceTest {
 
         assertThat(result.getAmount()).isEqualByComparingTo(BigDecimal.valueOf(50000.0));
         verify(claimRepository, times(1)).save(any(Claim.class));
+        verify(claimEventRepository).save(argThat(e -> e.getStatus() == Claim.ClaimStatus.SUBMITTED));
+    }
+
+    @Test
+    void createClaim_policyOfAnotherClient_throwsNotFound() {
+        Client other = new Client();
+        other.setId(2L);
+        policy.setClient(other);
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(client));
+        when(policyRepository.findById(1L)).thenReturn(Optional.of(policy));
+
+        assertThatThrownBy(() -> claimService.createClaim(request, currentUser))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("Policy not found with id: 1");
+        verify(claimRepository, never()).save(any());
+    }
+
+    @Test
+    void createClaim_inactivePolicy_throwsException() {
+        policy.setStatus(Policy.PolicyStatus.EXPIRED);
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(client));
+        when(policyRepository.findById(1L)).thenReturn(Optional.of(policy));
+
+        assertThatThrownBy(() -> claimService.createClaim(request, currentUser))
+                .hasMessageContaining("active policy");
+        verify(claimRepository, never()).save(any());
     }
 
     @Test
@@ -154,14 +189,80 @@ class ClaimServiceTest {
     }
 
     @Test
-    void updateClaimStatus_existingId_updatesStatus() {
+    void updateClaimStatus_submittedToUnderReview_updatesStatusAndHistory() {
         when(claimRepository.findById(1L)).thenReturn(Optional.of(claim));
         when(claimRepository.save(any(Claim.class))).thenReturn(claim);
 
-        ClaimResponse result = claimService.updateClaimStatus(1L, Claim.ClaimStatus.APPROVED, currentUser);
+        ClaimResponse result = claimService.updateClaimStatus(1L, Claim.ClaimStatus.UNDER_REVIEW, null, currentUser);
 
-        assertThat(result).isNotNull();
-        verify(claimRepository, times(1)).save(any(Claim.class));
+        assertThat(result.getStatus()).isEqualTo(Claim.ClaimStatus.UNDER_REVIEW);
+        assertThat(result.getNextStatuses()).containsExactly(Claim.ClaimStatus.APPROVED, Claim.ClaimStatus.REJECTED);
+        assertThat(claim.getDecidedAt()).isNull();
+        verify(claimEventRepository).save(argThat(e -> e.getStatus() == Claim.ClaimStatus.UNDER_REVIEW
+                && "Morgan Lee".equals(e.getActorName())));
+    }
+
+    @Test
+    void updateClaimStatus_approve_recordsDecision() {
+        claim.setStatus(Claim.ClaimStatus.UNDER_REVIEW);
+        when(claimRepository.findById(1L)).thenReturn(Optional.of(claim));
+        when(claimRepository.save(any(Claim.class))).thenReturn(claim);
+
+        ClaimResponse result = claimService.updateClaimStatus(1L, Claim.ClaimStatus.APPROVED, "  Bill verified.  ", currentUser);
+
+        assertThat(result.getStatus()).isEqualTo(Claim.ClaimStatus.APPROVED);
+        assertThat(result.getDecidedByName()).isEqualTo("Morgan Lee");
+        assertThat(result.getDecidedAt()).isNotNull();
+        assertThat(result.getDecisionNote()).isEqualTo("Bill verified.");
+        assertThat(result.getNextStatuses()).containsExactly(Claim.ClaimStatus.PAID);
+    }
+
+    @Test
+    void updateClaimStatus_skippingReview_throwsException() {
+        when(claimRepository.findById(1L)).thenReturn(Optional.of(claim));
+
+        assertThatThrownBy(() -> claimService.updateClaimStatus(1L, Claim.ClaimStatus.APPROVED, null, currentUser))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("submitted claim can't be moved to approved");
+        verify(claimRepository, never()).save(any());
+    }
+
+    @Test
+    void updateClaimStatus_rejectWithoutNote_throwsException() {
+        when(claimRepository.findById(1L)).thenReturn(Optional.of(claim));
+
+        assertThatThrownBy(() -> claimService.updateClaimStatus(1L, Claim.ClaimStatus.REJECTED, " ", currentUser))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("why the claim is rejected");
+        verify(claimRepository, never()).save(any());
+    }
+
+    @Test
+    void updateClaimStatus_paidIsFinal_throwsException() {
+        claim.setStatus(Claim.ClaimStatus.PAID);
+        when(claimRepository.findById(1L)).thenReturn(Optional.of(claim));
+
+        assertThatThrownBy(() -> claimService.updateClaimStatus(1L, Claim.ClaimStatus.REJECTED, "x", currentUser))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void updateClaimStatus_customer_isForbidden() {
+        currentUser.setRole(User.Role.USER);
+
+        assertThatThrownBy(() -> claimService.updateClaimStatus(1L, Claim.ClaimStatus.UNDER_REVIEW, null, currentUser))
+                .isInstanceOf(ForbiddenException.class);
+        verify(claimRepository, never()).findById(any());
+    }
+
+    @Test
+    void deleteClaim_demoStaff_isForbidden() {
+        currentUser.setDemo(true);
+
+        assertThatThrownBy(() -> claimService.deleteClaim(1L, currentUser))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessageContaining("Demo accounts");
+        verify(claimRepository, never()).deleteById(any());
     }
 
     @Test

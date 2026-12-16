@@ -115,6 +115,7 @@ public class AccountService {
     }
 
     public AccountResponse updateAccountStatus(Long id, Account.AccountStatus status, User currentUser) {
+        clientAccessGuard.requireStaff(currentUser);
         Account account = accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found with id: " + id));
         clientAccessGuard.assertOwnership(account.getClient(), currentUser);
@@ -123,6 +124,7 @@ public class AccountService {
     }
 
     public void deleteAccount(Long id, User currentUser) {
+        clientAccessGuard.requireCanDelete(currentUser);
         Account account = accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found with id: " + id));
         clientAccessGuard.assertOwnership(account.getClient(), currentUser);

@@ -43,11 +43,29 @@ public class Claim {
 
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    // Set when staff approve or reject the claim.
+    private Long decidedByUserId;
+    private String decidedByName;
+    private LocalDateTime decidedAt;
+
+    @Column(length = 1000)
+    private String decisionNote;
+
     public enum ClaimType {
         MEDICAL, AUTO, HOME, LIFE
     }
 
     public enum ClaimStatus {
-        SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, PAID
+        SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED, PAID;
+
+        /** The statuses a claim may move to next. REJECTED and PAID are final. */
+        public java.util.Set<ClaimStatus> next() {
+            return switch (this) {
+                case SUBMITTED -> java.util.EnumSet.of(UNDER_REVIEW, REJECTED);
+                case UNDER_REVIEW -> java.util.EnumSet.of(APPROVED, REJECTED);
+                case APPROVED -> java.util.EnumSet.of(PAID);
+                case REJECTED, PAID -> java.util.EnumSet.noneOf(ClaimStatus.class);
+            };
+        }
     }
 }

@@ -34,6 +34,11 @@ public class User implements UserDetails {
     @Enumerated(EnumType.STRING)
     private Role role = Role.USER;
 
+    // Shared demo accounts (one-click sign-in on the website). They can do
+    // everything their role allows except delete records.
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean demo = false;
+
     public enum Role {
         USER, ADMIN
     }
