@@ -1,7 +1,6 @@
 package com.eeluwole.finance_api.policy.dto;
 
 import com.eeluwole.finance_api.policy.Policy.PolicyType;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import lombok.Data;
@@ -13,7 +12,7 @@ public class CreatePolicyRequest {
     @NotNull
     private Long clientId;
 
-    @NotBlank
+    // Optional: left blank, the next free number (POL-005, POL-006, ...) is used.
     private String policyNumber;
 
     @NotNull

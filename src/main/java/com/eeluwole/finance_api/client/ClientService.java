@@ -54,6 +54,11 @@ public class ClientService {
 
     // Create new client — the caller becomes its owner
     public ClientResponse createClient(CreateClientRequest request, User currentUser) {
+        // A customer account has one profile; staff can create profiles for anyone.
+        if (!clientAccessGuard.isStaff(currentUser)
+                && clientRepository.findFirstByOwnerUserIdOrderByIdAsc(currentUser.getId()).isPresent()) {
+            throw new IllegalStateException("Your account already has a profile.");
+        }
         if (clientRepository.existsByEmail(request.getEmail())) {
             throw new RuntimeException("Client with this email already exists");
         }

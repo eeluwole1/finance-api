@@ -31,7 +31,7 @@ SELECT 'POL-001', 'LIFE', 500000.00, 120.00, '2024-01-01', '2034-01-01', 'ACTIVE
 WHERE NOT EXISTS (SELECT 1 FROM policies WHERE policy_number = 'POL-001');
 
 INSERT INTO policies (policy_number, type, coverage_amount, premium_amount, start_date, end_date, status, created_at, client_id)
-SELECT 'POL-002', 'HEALTH', 100000.00, 85.00, '2024-03-01', '2025-03-01', 'ACTIVE', NOW(),
+SELECT 'POL-002', 'HEALTH', 100000.00, 85.00, '2024-03-01', '2027-03-01', 'ACTIVE', NOW(),
     (SELECT id FROM clients WHERE email = 'jane@email.com' LIMIT 1)
 WHERE NOT EXISTS (SELECT 1 FROM policies WHERE policy_number = 'POL-002');
 
@@ -41,9 +41,14 @@ SELECT 'POL-003', 'AUTO', 50000.00, 210.00, '2023-06-01', '2024-06-01', 'EXPIRED
 WHERE NOT EXISTS (SELECT 1 FROM policies WHERE policy_number = 'POL-003');
 
 INSERT INTO policies (policy_number, type, coverage_amount, premium_amount, start_date, end_date, status, created_at, client_id)
-SELECT 'POL-004', 'HOME', 750000.00, 175.00, '2024-07-01', '2025-07-01', 'ACTIVE', NOW(),
+SELECT 'POL-004', 'HOME', 750000.00, 175.00, '2024-07-01', '2027-07-01', 'ACTIVE', NOW(),
     (SELECT id FROM clients WHERE email = 'john@email.com' LIMIT 1)
 WHERE NOT EXISTS (SELECT 1 FROM policies WHERE policy_number = 'POL-004');
+
+-- Active demo policies must not have ended already (older databases were seeded
+-- with 2025 end dates). Renewed to the current term.
+UPDATE policies SET end_date = '2027-03-01' WHERE policy_number = 'POL-002' AND end_date = '2025-03-01';
+UPDATE policies SET end_date = '2027-07-01' WHERE policy_number = 'POL-004' AND end_date = '2025-07-01';
 
 -- The demo customer owns John Smith's client record (and so his policies).
 UPDATE clients SET owner_user_id = (SELECT id FROM users WHERE email = 'customer@demo.priscytrust.com' LIMIT 1)
@@ -72,3 +77,19 @@ SELECT c.id, 'SUBMITTED', (SELECT id FROM users WHERE email = 'customer@demo.pri
 FROM claims c
 WHERE c.description LIKE 'A pipe burst in the basement%'
   AND NOT EXISTS (SELECT 1 FROM claim_events e WHERE e.claim_id = c.id);
+
+-- PAYMENTS (John's last two monthly premiums on each policy) ─
+INSERT INTO payments (client_id, policy_id, amount, method, status, paid_at)
+SELECT p.client_id, p.id, p.premium_amount, 'DIRECT_DEBIT', 'COMPLETED', m.paid_at
+FROM policies p
+CROSS JOIN (SELECT DATE_TRUNC('MONTH', NOW()) AS paid_at
+            UNION ALL SELECT DATE_TRUNC('MONTH', NOW()) - INTERVAL '1' MONTH) m
+WHERE p.policy_number IN ('POL-001', 'POL-004')
+  AND NOT EXISTS (SELECT 1 FROM payments x WHERE x.policy_id = p.id);
+
+-- REWARDS (points for those on-time premiums) ─
+INSERT INTO rewards (client_id, points, reason, type, status, created_at)
+SELECT c.id, 100, 'On-time premium payments', 'EARNED', 'ACTIVE', NOW()
+FROM clients c
+WHERE c.email = 'john@email.com'
+  AND NOT EXISTS (SELECT 1 FROM rewards r WHERE r.client_id = c.id);

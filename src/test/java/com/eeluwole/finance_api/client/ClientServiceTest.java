@@ -177,4 +177,14 @@ class ClientServiceTest {
                 () -> clientService.updateClientStatus(1L, Client.ClientStatus.INACTIVE, currentUser))
                 .isInstanceOf(com.eeluwole.finance_api.common.ForbiddenException.class);
     }
+
+    @Test
+    void createClient_customerWithProfile_throwsException() {
+        currentUser.setRole(User.Role.USER);
+        when(clientRepository.findFirstByOwnerUserIdOrderByIdAsc(99L)).thenReturn(java.util.Optional.of(new Client()));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> clientService.createClient(request, currentUser))
+                .hasMessageContaining("already has a profile");
+        org.mockito.Mockito.verify(clientRepository, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+    }
 }

@@ -181,4 +181,36 @@ class PolicyServiceTest {
 
         verify(policyRepository, never()).deleteById(any());
     }
+
+    @Test
+    void createPolicy_blankNumber_usesNextFreeNumber() {
+        request.setPolicyNumber(" ");
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(client));
+        when(policyRepository.count()).thenReturn(4L);
+        when(policyRepository.existsByPolicyNumber("POL-005")).thenReturn(true);
+        when(policyRepository.existsByPolicyNumber("POL-006")).thenReturn(false);
+        when(policyRepository.save(any(Policy.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PolicyResponse result = policyService.createPolicy(request, currentUser);
+
+        assertThat(result.getPolicyNumber()).isEqualTo("POL-006");
+    }
+
+    @Test
+    void createPolicy_endBeforeStart_throwsException() {
+        request.setEndDate(request.getStartDate().minusDays(1));
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(client));
+
+        assertThatThrownBy(() -> policyService.createPolicy(request, currentUser))
+                .hasMessageContaining("end date must be after the start date");
+        verify(policyRepository, never()).save(any());
+    }
+
+    @Test
+    void createPolicy_customer_isForbidden() {
+        currentUser.setRole(com.eeluwole.finance_api.auth.User.Role.USER);
+
+        assertThatThrownBy(() -> policyService.createPolicy(request, currentUser))
+                .isInstanceOf(com.eeluwole.finance_api.common.ForbiddenException.class);
+    }
 }

@@ -91,4 +91,36 @@ class DemoFlowIntegrationTest {
                         .content("{\"email\":\"adjuster@demo.priscytrust.com\",\"password\":\"demo-account-no-password\"}"))
                 .andExpect(status().is4xxClientError());
     }
+
+    @Test
+    void newCustomerJourney() throws Exception {
+        // Register, set up a profile, and get a policy from staff.
+        String reg = mvc.perform(post("/api/v1/auth/register").contentType("application/json")
+                        .content("{\"firstName\":\"Ada\",\"lastName\":\"Okoro\",\"email\":\"ada@example.com\",\"password\":\"Sunrise#2026\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String ada = "Bearer " + json.readTree(reg).get("token").asText();
+
+        mvc.perform(get("/api/v1/clients/me").header("Authorization", ada)).andExpect(status().isNotFound());
+        String client = mvc.perform(post("/api/v1/clients").header("Authorization", ada).contentType("application/json")
+                        .content("{\"firstName\":\"Ada\",\"lastName\":\"Okoro\",\"email\":\"ada@example.com\",\"phone\":\"204-555-0100\",\"address\":\"1 Main St, Winnipeg\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long clientId = json.readTree(client).get("id").asLong();
+
+        // Only one profile per customer account, and customers can't create policies.
+        mvc.perform(post("/api/v1/clients").header("Authorization", ada).contentType("application/json")
+                        .content("{\"firstName\":\"Ada\",\"lastName\":\"Okoro\",\"email\":\"ada2@example.com\",\"phone\":\"204-555-0100\",\"address\":\"1 Main St\"}"))
+                .andExpect(status().isBadRequest());
+        String policyBody = "{\"clientId\":" + clientId + ",\"type\":\"LIFE\",\"coverageAmount\":250000,\"premiumAmount\":45,"
+                + "\"startDate\":\"2026-12-01\",\"endDate\":\"2046-12-01\"}";
+        mvc.perform(post("/api/v1/policies").header("Authorization", ada).contentType("application/json").content(policyBody))
+                .andExpect(status().isForbidden());
+
+        // Staff add the policy; the number is generated.
+        mvc.perform(post("/api/v1/policies").header("Authorization", token("staff")).contentType("application/json").content(policyBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.policyNumber").value(org.hamcrest.Matchers.startsWith("POL-")));
+        mvc.perform(get("/api/v1/policies/client/" + clientId).header("Authorization", ada))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+    }
 }

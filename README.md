@@ -151,7 +151,7 @@ JWT_SECRET=replace-with-a-random-base64-secret-at-least-32-bytes
 JWT_EXPIRATION=86400000
 # Optional
 DEMO_ENABLED=true
-ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:4200,http://localhost:3000
 ```
 
 > **Never commit your `.env` file.** It is listed in `.gitignore`.
@@ -169,7 +169,7 @@ mvn spring-boot:run
 
 The server starts at `http://localhost:8080`.  
 Hibernate will auto-create all tables on first run (`ddl-auto=update`).  
-Seed data (2 demo accounts, 3 clients, 4 policies, 2 beneficiaries and a claim) is inserted automatically via `data.sql`.
+Seed data (2 demo accounts, 3 clients, 4 policies, 2 beneficiaries, a claim, payments and reward points) is inserted automatically via `data.sql`.
 
 ### 5. Open Swagger UI
 ```
@@ -182,7 +182,7 @@ All 10 controllers and 75 endpoints are listed and testable from the browser. Ca
 
 ## Testing
 
-The project has **128 tests**: unit tests across all 10 modules plus one end-to-end test of the demo journey. The suite runs on an in-memory H2 database, so no real database connection is needed.
+The project has **133 tests**: unit tests across all 10 modules plus end-to-end tests of the demo journey and of a new customer signing up. The suite runs on an in-memory H2 database, so no real database connection is needed.
 
 ### Run all tests
 ```bash
@@ -198,13 +198,13 @@ mvn test
 | auth        | UserTest | AuthServiceTest, DemoLoginServiceTest | 9 |
 | beneficiary | BeneficiaryTest | BeneficiaryServiceTest | 14 |
 | claims      | ClaimTest | ClaimServiceTest | 18 |
-| client      | ClientTest | ClientServiceTest | 13 |
+| client      | ClientTest | ClientServiceTest | 14 |
 | payment     | PaymentTest | PaymentServiceTest | 10 |
-| policy      | PolicyTest | PolicyServiceTest | 11 |
+| policy      | PolicyTest | PolicyServiceTest | 14 |
 | rewards     | RewardTest | RewardServiceTest | 11 |
 | transaction | TransactionTest | TransactionServiceTest | 11 |
-| app         | | FinanceApiApplicationTests, DemoFlowIntegrationTest | 2 |
-| **Total**   | | | **128** |
+| app         | | FinanceApiApplicationTests, DemoFlowIntegrationTest | 3 |
+| **Total**   | | | **133** |
 
 ### Test patterns used
 
@@ -298,6 +298,8 @@ Customers manage their own data, but they can't make decisions about it. These r
 - Deleting clients, accounts, policies, payments, claims, loans, transactions and rewards
 
 Customers can still open accounts, deposit and withdraw, record payments, file claims and manage their beneficiaries.
+
+**New customers:** `POST /auth/register` creates the login, then `POST /clients` creates the customer's profile (one per customer account; staff can create profiles for anyone). Staff then add policies with `POST /policies`. The `policyNumber` is optional: left blank, the next free number in the `POL-001` series is used, and the end date must be after the start date.
 
 **Demo accounts can't delete:** users with `demo = true` get `403` on every delete (beneficiaries included), so the shared demo data stays intact.
 
@@ -680,7 +682,7 @@ Real staff (`ADMIN`) accounts are never seeded. Create one by registering and th
 | POL-003 | AUTO   | Michael | $50,000   | $210/mo | EXPIRED |
 | POL-004 | HOME   | John    | $750,000  | $175/mo | ACTIVE  |
 
-John's life policy (POL-001) has two beneficiaries, Jane Smith 70% and Ava Smith 30%, and his home policy (POL-004) has one `SUBMITTED` claim waiting in the staff queue.
+John's life policy (POL-001) has two beneficiaries, Jane Smith 70% and Ava Smith 30%, and his home policy (POL-004) has one `SUBMITTED` claim waiting in the staff queue. Both policies have their last two monthly premiums recorded as paid, and John has 100 reward points.
 
 ---
 

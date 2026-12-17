@@ -62,13 +62,20 @@ public class PolicyService {
         clientAccessGuard.requireStaff(currentUser);
         Client client = clientAccessGuard.requireOwnedClient(request.getClientId(), currentUser);
 
-        if (policyRepository.existsByPolicyNumber(request.getPolicyNumber())) {
-            throw new RuntimeException("Policy number already exists: " + request.getPolicyNumber());
+        if (request.getEndDate().isBefore(request.getStartDate())
+                || request.getEndDate().isEqual(request.getStartDate())) {
+            throw new IllegalArgumentException("The end date must be after the start date.");
+        }
+        String number = request.getPolicyNumber() == null || request.getPolicyNumber().isBlank()
+                ? nextPolicyNumber()
+                : request.getPolicyNumber().trim();
+        if (policyRepository.existsByPolicyNumber(number)) {
+            throw new RuntimeException("Policy number already exists: " + number);
         }
 
         Policy policy = new Policy();
         policy.setClient(client);
-        policy.setPolicyNumber(request.getPolicyNumber());
+        policy.setPolicyNumber(number);
         policy.setType(request.getType());
         policy.setCoverageAmount(request.getCoverageAmount());
         policy.setPremiumAmount(request.getPremiumAmount());
@@ -115,6 +122,16 @@ public class PolicyService {
     }
 
     // Convert Policy → PolicyResponse DTO
+    /** The next unused number in the POL-001 series. */
+    private String nextPolicyNumber() {
+        long n = policyRepository.count() + 1;
+        String candidate = String.format("POL-%03d", n);
+        while (policyRepository.existsByPolicyNumber(candidate)) {
+            candidate = String.format("POL-%03d", ++n);
+        }
+        return candidate;
+    }
+
     private PolicyResponse toResponse(Policy policy) {
         PolicyResponse response = new PolicyResponse();
         response.setId(policy.getId());
